@@ -10,7 +10,11 @@ package com.example.shalatku.data
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.Geocoder
 import com.google.android.gms.location.LocationServices
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 // Seam for testability: ShalatkuViewModel depends on this interface, not the concrete
@@ -40,17 +44,6 @@ interface LocationSource {
  * Play-Services-backed [LocationSource] used to power the real prayer
  * schedule and Qibla direction features.
  *
- * EXAM TASK 4 (Location access): both functions below are stubs that always
- * return the fallback location/name, so the app currently never uses the
- * device's real GPS position. Implement them for real credit. You will need:
- *   - LocationServices.getFusedLocationProviderClient(context)
- *   - client.getCurrentLocation(request, cancellationToken) or client.lastLocation
- *     (both return a Play Services Task -- wrap it in suspendCancellableCoroutine,
- *     or add the kotlinx-coroutines-play-services dependency and use .await())
- *   - android.location.Geocoder for getLocationName()
- * The ACCESS_COARSE_LOCATION permission request is already wired up in
- * MainActivity.kt -- you only need to implement the actual fetch here.
- *
  * @param context application/activity context used to obtain the fused
  * location provider client.
  */
@@ -58,28 +51,36 @@ class LocationProvider(private val context: Context) : LocationSource {
 
     @SuppressLint("MissingPermission")
     /**
-     * TODO(Exam Task 4): implement a real location fetch.
-     * Currently always returns [FALLBACK_LOCATION] -- the app only ever shows
-     * Yogyakarta's schedule, never the device's actual location.
+     * Fetches the device's last known location via [LocationServices].
      *
      * @return a (latitude, longitude) pair, or null on failure/no fix.
      */
-    override suspend fun getLastLocation(): Pair<Double, Double>? {
-
-        // TODO(Exam Task 4): replace this stub with a real fused-location-provider
-        // fetch (see the class doc comment above for the APIs you'll need).
-        return FALLBACK_LOCATION
-    }
+    override suspend fun getLastLocation(): Pair<Double, Double>? =
+        suspendCancellableCoroutine { cont ->
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            client.lastLocation
+                .addOnSuccessListener { loc ->
+                    if (cont.isActive) {
+                        cont.resumeWith(Result.success(loc?.let { it.latitude to it.longitude }))
+                    }
+                }
+                .addOnFailureListener {
+                    if (cont.isActive) cont.resumeWith(Result.success(null))
+                }
+        }
 
     /**
-     * TODO(Exam Task 4): implement reverse geocoding.
-     * Currently always returns a formatted lat/lon string instead of a real
-     * place name, no matter what coordinates are passed in.
+     * Reverse-geocodes [lat] and [lon] into a human-readable city/region name using [Geocoder].
      */
-    override suspend fun getLocationName(lat: Double, lon: Double): String {
-        // TODO(Exam Task 4): replace this stub with a real android.location.Geocoder
-        // lookup (see the class doc comment above).
-        return String.format(Locale.US, "%.3f, %.3f", lat, lon)
+    override suspend fun getLocationName(lat: Double, lon: Double): String = withContext(Dispatchers.IO) {
+        runCatching {
+            val geocoder = Geocoder(context, Locale.getDefault())
+            @Suppress("DEPRECATION")
+            val addresses = geocoder.getFromLocation(lat, lon, 1)
+            val addr = addresses?.firstOrNull()
+            val city = addr?.locality ?: addr?.subAdminArea ?: addr?.adminArea
+            listOfNotNull(city, addr?.countryName).joinToString(", ")
+        }.getOrDefault(String.format(Locale.US, "%.3f, %.3f", lat, lon))
     }
 
     companion object {

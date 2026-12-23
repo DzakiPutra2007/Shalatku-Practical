@@ -29,10 +29,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.shalatku.ui.theme.ShalatkuTheme
 import kotlin.math.roundToInt
 
@@ -92,20 +94,51 @@ fun QiblaScreen(direction: Double?, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun CompassFace(qiblaDirection: Double, deviceHeading: Float, modifier: Modifier = Modifier) {
+    val textMeasurer = rememberTextMeasurer()
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     Box(modifier.size(260.dp), contentAlignment = Alignment.Center) {
         // Rotating the whole face by -heading is the one piece of math described in
         // QiblaScreen's doc comment above; everything drawn inside is at a fixed angle.
         Canvas(Modifier.fillMaxSize().rotate(-deviceHeading)) {
             val radius = size.minDimension / 2f
-            // TODO(Exam Task 2): draw the N/E/S/W labels around this circle.
-            // Hint: a TextMeasurer (rememberTextMeasurer() above the Canvas, then
-            // drawText(textLayoutResult, topLeft)) and the angles 0/90/180/270
-            // degrees (remember to offset by -90 so 0 degrees points up, not right).
 
-            // TODO(Exam Task 2): draw the Qibla arrow from `center` to a point at
-            // angle `qiblaDirection` on this circle, using drawLine + drawCircle for
-            // the arrowhead. Use UiiBlue (import com.example.shalatku.ui.theme.UiiBlue)
-            // for the arrow color, not red.
+            // Outer compass ring
+            drawCircle(
+                color = onSurfaceColor.copy(alpha = 0.3f),
+                radius = radius - 4f,
+                style = Stroke(width = 4f)
+            )
+
+            // Draw N/E/S/W labels around circle
+            val labelStyle = TextStyle(
+                fontSize = 16.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                color = onSurfaceColor
+            )
+            listOf("N" to 0.0, "E" to 90.0, "S" to 180.0, "W" to 270.0).forEach { (label, angle) ->
+                val rad = Math.toRadians(angle - 90.0)
+                val labelCenter = Offset(
+                    x = center.x + (radius - 24f) * kotlin.math.cos(rad).toFloat(),
+                    y = center.y + (radius - 24f) * kotlin.math.sin(rad).toFloat()
+                )
+                val measured = textMeasurer.measure(label, labelStyle)
+                drawText(
+                    textLayoutResult = measured,
+                    topLeft = Offset(
+                        labelCenter.x - measured.size.width / 2f,
+                        labelCenter.y - measured.size.height / 2f
+                    )
+                )
+            }
+
+            // Draw Qibla arrow from center to point at qiblaDirection angle
+            val rad = Math.toRadians(qiblaDirection - 90.0)
+            val tip = Offset(
+                x = center.x + (radius - 16f) * kotlin.math.cos(rad).toFloat(),
+                y = center.y + (radius - 16f) * kotlin.math.sin(rad).toFloat()
+            )
+            drawLine(color = com.example.shalatku.ui.theme.UiiBlue, start = center, end = tip, strokeWidth = 8f)
+            drawCircle(color = com.example.shalatku.ui.theme.UiiBlue, radius = 10f, center = tip)
         }
     }
 }
